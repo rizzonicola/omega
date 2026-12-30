@@ -1,11 +1,15 @@
 [package]
-name = "mod-fullbright_nofog"
-version = "2.0.0"
+name = "mod-omega"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
-description = "Fullbright & NoFog: toggles full brightness and fog in Horizon"
+description = "Omega: toggles full brightness and fog in Horizon (WebAssembly fork of Fullbright & NoFog by Nirokx)"
 publish = false
 
 [dependencies]
 # The pinned SDK's API crate, fetched into .horizon/sdk/ by any `cargo horizon-mod` command.
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+
+# The SDK build this mod is made for: `cargo horizon-mod update` moves it.
+[package.metadata.horizon]
+sdk = "c666da0ce8ba97d5542e9d321d40f9df10455e29"

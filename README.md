@@ -1,4 +1,6 @@
-# Fullbright & NoFog
+# Omega
+
+> **Omega** is a WebAssembly fork of [Fullbright & NoFog](https://github.com/Nirokx/horizon-fullbright-nofog) by **Nirokx**, used under the MIT licence with the original copyright and licence retained (see [LICENSE](LICENSE)). Unlike the native original, Omega runs sandboxed in the game with time and memory limits: no native-code permission and no launcher Build step. The mod logic is unchanged from upstream 2.0.0; the fork renames the mod to Omega and ships it as WebAssembly.
 
 Toggle full brightness and the world's fog in [Horizon](https://github.com/horizon-rust/horizon) 26.3.
 
@@ -31,15 +33,16 @@ The mod changes only what you see. It sends nothing to the server, and its comma
 
 ## Install
 
-Install it from the launcher's **Mods** page, or download `fullbright_nofog.hmod` from
-[Releases](https://github.com/Nirokx/horizon-fullbright-nofog/releases) and add it there from the file. It is a native
-mod: the launcher compiles its source on your computer, and it runs with your account's permissions.
+Install it from the launcher's **Mods** page, or download `omega.hmod` from
+[Releases](https://github.com/rizzonicola/omega/releases) and add it there from the file, or copy it into the
+instance game folder's `horizon-mods/`. It is a WebAssembly mod: it runs sandboxed in the game, with time and
+memory limits, and needs no native-code permission or Build step.
 
-Settings and changed keys from version 1 are kept.
+Omega has its own mod id (`omega`), so its settings and keys are separate from the original Fullbright & NoFog; do not enable both at once.
 
 ## What it reads and writes
 
-- Its three settings, in `horizon-mods/.horizon-mod-data/fullbright_nofog/` (`fullbright`, `nofog`, `fluids`).
+- Its three settings, in `horizon-mods/.horizon-mod-data/omega/` (`fullbright`, `nofog`, `fluids`).
 - Horizon's Fullbright switch, which the game saves with its own settings.
 
 It uses no network and no other files.
@@ -47,18 +50,19 @@ It uses no network and no other files.
 ## Build
 
 ```sh
-cargo horizon-mod build
+cargo horizon-mod build --wasm
 cargo test
 ```
 
-The package is written to `target/horizon-mod/fullbright_nofog.hmod`. The mod uses only Horizon's mod API, with no mixins.
+The package is written to `target/horizon-mod/omega.hmod`. The mod uses only Horizon's mod API, with no mixins.
 
 ## Tested
 
-With the Horizon build pinned in `horizon-mod.toml`, on Linux x64: the package builds and passes
-`cargo horizon-mod check`, and the unit tests pass. They cover the commands, which fogs are cleared, and keeping Fullbright
+Built against the `c666da0` SDK pinned in `Cargo.toml`, on Linux x64: the package builds, passes
+`cargo horizon-mod check` as sandboxed WebAssembly, fits the Horizon Nightlies of 20-29 December 2026
+(`cargo horizon-mod fits`), and the unit tests pass. They cover the commands, which fogs are cleared, and keeping Fullbright
 in step with Horizon's switch, including while a server holds it off.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). Original mod by Nirokx; Omega fork by Nicola Rizzo.

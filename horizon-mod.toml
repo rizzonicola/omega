@@ -1,16 +1,17 @@
-id = "fullbright_nofog"
-name = "Fullbright & NoFog"
-version = "2.0.0"
+id = "omega"
+name = "Omega"
+version = "1.0.0"
 description = "Toggle full brightness and the world's fog with a key, a command or the settings page."
-authors = ["Nirokx"]
+authors = ["Nirokx", "Nicola Rizzo"]
 license = "MIT"
-homepage = "https://github.com/Nirokx/horizon-fullbright-nofog"
-issues = "https://github.com/Nirokx/horizon-fullbright-nofog/issues"
+homepage = "https://github.com/rizzonicola/omega"
+issues = "https://github.com/rizzonicola/omega/issues"
 api = "0.2"
 side = "client"
 capabilities = ["registries"]
+credits = "Omega is a WebAssembly fork of Fullbright & NoFog by Nirokx, used under the MIT licence; the original copyright and licence are retained."
 
-[native]
-game = "26.3"
-horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
-mixins = "4b21053b491513f3991272cca1898e39889de06c"
+[wasm]
+sha512 = "64a3995ed97a83dbee8eaea24c0eb489352ec4dce20ee5a03ff73c5f86dc478e686e5a3ac7ea6483af6b643b5390feaa000ce805c18b9b1223a4e2a4310558cf"
+toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
+

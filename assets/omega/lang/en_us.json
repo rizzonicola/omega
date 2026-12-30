@@ -1,0 +1,11 @@
+{
+  "omega.setting.fullbright": "Fullbright",
+  "omega.setting.fullbright.tooltip": "Draws the world at full light. The same switch as Horizon's own Fullbright in Video Settings; Horizon keeps it off on other people's servers.",
+  "omega.setting.nofog": "NoFog",
+  "omega.setting.nofog.tooltip": "Clears the fog in the air. Some servers may not allow this.",
+  "omega.setting.fluids": "NoFog in Water & Lava",
+  "omega.setting.fluids.tooltip": "While NoFog is on, also clears the fog in water, lava and powder snow.",
+  "omega.key.category": "Omega",
+  "omega.key.fullbright": "Toggle Fullbright",
+  "omega.key.nofog": "Toggle NoFog"
+}

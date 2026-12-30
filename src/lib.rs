@@ -1,4 +1,4 @@
-//! Fullbright & NoFog: toggles full brightness and the world's fog, with a key
+//! Omega: toggles full brightness and the world's fog, with a key
 //! each, `/fullbright` and `/nofog`, or the mod's page in Options > Mods.
 mod brightness;
 mod settings;
@@ -13,19 +13,19 @@ use mod_api::{
 use settings::{FLUIDS, FULLBRIGHT, NOFOG, Settings};
 use std::sync::{Mutex, PoisonError};
 
-const ID: &str = "fullbright_nofog";
+const ID: &str = "omega";
 
 /// A toggle key: its id, label and default, and the command it stands for.
 const KEYS: [(&str, &str, &str, &str); 2] = [
     (
         "fullbright",
-        "fullbright_nofog.key.fullbright",
+        "omega.key.fullbright",
         "key.keyboard.g",
         "fullbright",
     ),
     (
         "nofog",
-        "fullbright_nofog.key.nofog",
+        "omega.key.nofog",
         "key.keyboard.n",
         "nofog",
     ),
@@ -97,7 +97,7 @@ fn keep(host: &dyn ClientHost, key: &str, on: bool) {
 impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
         for (key, default) in Settings::default().entries() {
-            let label = format!("fullbright_nofog.setting.{key}");
+            let label = format!("omega.setting.{key}");
             let tooltip = format!("{label}.tooltip");
             r.register_setting(SettingSpec::toggle(key, label, default).tooltip(tooltip))
                 .expect("the setting is valid");
@@ -106,7 +106,7 @@ impl Hooks for Mod {
             r.register_key_mapping(
                 KeyRegistration::new(id, key)
                     .label(label)
-                    .category("fullbright_nofog.key.category")
+                    .category("omega.key.category")
                     .context(KeyConflictContext::InGame),
             );
         }

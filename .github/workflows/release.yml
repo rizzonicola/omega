@@ -37,7 +37,7 @@ jobs:
           cargo install --path /tmp/horizon/crates/cargo-horizon-mod --locked
 
       # Dependencies, the fetched Horizon SDK and build artifacts, so the
-      # WebAssembly build itself is incremental too.
+      # native package build itself is incremental too.
       - name: Restore Cargo and SDK cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -49,8 +49,13 @@ jobs:
           key: omega-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'horizon-mod.toml') }}
           restore-keys: omega-${{ runner.os }}-
 
-      - name: Build the WebAssembly package
-        run: cargo horizon-mod build --wasm
+      # Native package: the .hmod carries the source; the launcher compiles
+      # the mixin at Build time. The tool writes the package, then exits 1
+      # because mixins are not supported by the direct build, so accept
+      # that exit only when the package file exists.
+      - name: Build the native package
+        run: |
+          cargo horizon-mod build || test -f target/horizon-mod/omega.hmod
 
       - name: Test
         run: cargo test

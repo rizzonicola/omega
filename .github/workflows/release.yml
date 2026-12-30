@@ -1,9 +1,12 @@
 name: Release
 
+# Manual releases only: when a v* tag is pushed, build, test and check
+# the native package and attach omega.hmod + SHA256SUMS.txt to the
+# release. Nightly updates are handled separately by auto-update.yml.
+
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,30 +17,36 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The runner VM is fresh every run, so the compiled Horizon tool is
-      # kept in the Actions cache and restored instead of rebuilt. Bump the
-      # commit in the key when the pinned tool changes.
+      # The Horizon commit this build is pinned to, read from the
+      # manifest so the workflow never needs a manual pin bump.
+      - name: Read the pinned Horizon commit
+        id: pin
+        run: |
+          horizon=$(grep -m1 '^horizon = ' horizon-mod.toml | cut -d'"' -f2)
+          echo "horizon=$horizon" >> "$GITHUB_OUTPUT"
+
+      # The runner VM is fresh every run, so the compiled Horizon tool
+      # is kept in the Actions cache and restored instead of rebuilt.
       - name: Restore cargo-horizon-mod from cache
         id: tool-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/bin/cargo-horizon-mod
-          key: horizon-tool-fbf1ec3-${{ runner.os }}
+          key: horizon-tool-${{ steps.pin.outputs.horizon }}-${{ runner.os }}
 
-      # The official Horizon mod tool, pinned to the 2026-12-29 Nightly.
-      # Shallow fetch of the exact commit: the full Horizon history is huge.
-      # Skipped entirely on a cache hit.
+      # The official Horizon mod tool at the pinned commit. Shallow
+      # fetch: the full Horizon history is huge. Skipped on cache hit.
       - name: Install cargo-horizon-mod
         if: steps.tool-cache.outputs.cache-hit != 'true'
         run: |
           git init -q /tmp/horizon
           git -C /tmp/horizon remote add origin https://github.com/horizon-rust/horizon
-          git -C /tmp/horizon fetch -q --depth 1 origin fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6
+          git -C /tmp/horizon fetch -q --depth 1 origin "${{ steps.pin.outputs.horizon }}"
           git -C /tmp/horizon checkout -q FETCH_HEAD
           cargo install --path /tmp/horizon/crates/cargo-horizon-mod --locked
 
-      # Dependencies, the fetched Horizon SDK and build artifacts, so the
-      # native package build itself is incremental too.
+      # Dependencies, the fetched Horizon SDK and build artifacts, so
+      # the native package build itself is incremental too.
       - name: Restore Cargo and SDK cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -49,10 +58,10 @@ jobs:
           key: omega-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'horizon-mod.toml') }}
           restore-keys: omega-${{ runner.os }}-
 
-      # Native package: the .hmod carries the source; the launcher compiles
-      # the mixin at Build time. The tool writes the package, then exits 1
-      # because mixins are not supported by the direct build, so accept
-      # that exit only when the package file exists.
+      # Native package: the .hmod carries the source; the launcher
+      # compiles the mixin at Build time. The tool writes the package,
+      # then exits 1 because mixins are not supported by the direct
+      # build, so accept that exit only when the package file exists.
       - name: Build the native package
         run: |
           cargo horizon-mod build || test -f target/horizon-mod/omega.hmod
@@ -69,7 +78,6 @@ jobs:
           sha256sum omega.hmod > SHA256SUMS.txt
 
       - name: Upload to the release
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

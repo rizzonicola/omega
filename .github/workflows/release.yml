@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The runner VM is fresh every run, so the compiled Horizon tool is
+      # kept in the Actions cache and restored instead of rebuilt. Bump the
+      # commit in the key when the pinned tool changes.
+      - name: Restore cargo-horizon-mod from cache
+        id: tool-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-horizon-mod
+          key: horizon-tool-fbf1ec3-${{ runner.os }}
+
+      # The official Horizon mod tool, pinned to the 2026-12-29 Nightly.
+      # Shallow fetch of the exact commit: the full Horizon history is huge.
+      # Skipped entirely on a cache hit.
+      - name: Install cargo-horizon-mod
+        if: steps.tool-cache.outputs.cache-hit != 'true'
+        run: |
+          git init -q /tmp/horizon
+          git -C /tmp/horizon remote add origin https://github.com/horizon-rust/horizon
+          git -C /tmp/horizon fetch -q --depth 1 origin fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6
+          git -C /tmp/horizon checkout -q FETCH_HEAD
+          cargo install --path /tmp/horizon/crates/cargo-horizon-mod --locked
+
+      # Dependencies, the fetched Horizon SDK and build artifacts, so the
+      # WebAssembly build itself is incremental too.
+      - name: Restore Cargo and SDK cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            .horizon
+          key: omega-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'horizon-mod.toml') }}
+          restore-keys: omega-${{ runner.os }}-
+
+      - name: Build the WebAssembly package
+        run: cargo horizon-mod build --wasm
+
+      - name: Test
+        run: cargo test
+
+      - name: Check the package
+        run: cargo horizon-mod check target/horizon-mod/omega.hmod
+
+      - name: Checksums
+        run: |
+          cp target/horizon-mod/omega.hmod omega.hmod
+          sha256sum omega.hmod > SHA256SUMS.txt
+
+      - name: Upload to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" omega.hmod SHA256SUMS.txt --clobber \
+            || gh release create "$GITHUB_REF_NAME" omega.hmod SHA256SUMS.txt \
+                 --title "Omega $GITHUB_REF_NAME" --generate-notes

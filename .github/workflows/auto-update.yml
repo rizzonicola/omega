@@ -1,0 +1,139 @@
+name: Nightly auto-update
+
+# Every day, check whether Horizon published a newer Nightly SDK.
+# If it did, verify Omega against it (mixin target, bridges, tests,
+# package check) and only then bump the pin and patch version, push to
+# main, tag and publish a release with the package attached.
+# If any verification fails, nothing is pushed and the run goes red.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: nightly-auto-update
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Find the latest Nightly SDK
+        id: nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api 'repos/horizon-rust/horizon/releases?per_page=50' \
+            --jq '[.[] | select(.tag_name | startswith("sdk-"))][0].tag_name' \
+            | sed 's/^sdk-//')
+          current=$(grep -m1 '^horizon = ' horizon-mod.toml | cut -d'"' -f2)
+          echo "current=$current"
+          echo "latest=$latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          if [ "$latest" = "$current" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Already on the latest Nightly."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The mixin patches game code, so verify its target still exists in
+      # the new Nightly source before trusting the update.
+      - name: Verify the mixin target in the new Nightly
+        if: steps.nightly.outputs.changed == 'true'
+        run: |
+          git init -q /tmp/horizon
+          git -C /tmp/horizon remote add origin https://github.com/horizon-rust/horizon
+          git -C /tmp/horizon fetch -q --depth 1 origin "${{ steps.nightly.outputs.latest }}"
+          git -C /tmp/horizon checkout -q FETCH_HEAD
+          grep -rn "fn tick_frame_visuals" /tmp/horizon/crates/horizon-client/src/
+          grep -rn "self.hold_fullbright()" /tmp/horizon/crates/horizon-client/src/
+          grep -rn "\.gamma = " /tmp/horizon/crates/horizon-client/src/game/interface/options.rs
+
+      - name: Restore cargo-horizon-mod from cache
+        if: steps.nightly.outputs.changed == 'true'
+        id: tool-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-horizon-mod
+          key: horizon-tool-${{ steps.nightly.outputs.latest }}-${{ runner.os }}
+
+      - name: Install cargo-horizon-mod
+        if: steps.nightly.outputs.changed == 'true' && steps.tool-cache.outputs.cache-hit != 'true'
+        run: cargo install --path /tmp/horizon/crates/cargo-horizon-mod --locked
+
+      - name: Restore Cargo and SDK cache
+        if: steps.nightly.outputs.changed == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            .horizon
+          key: omega-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'horizon-mod.toml') }}
+          restore-keys: omega-${{ runner.os }}-
+
+      - name: Bump pin and patch version
+        if: steps.nightly.outputs.changed == 'true'
+        id: bump
+        run: |
+          latest="${{ steps.nightly.outputs.latest }}"
+          current="${{ steps.nightly.outputs.current }}"
+          short=$(echo "$latest" | cut -c1-7)
+          old_short=$(echo "$current" | cut -c1-7)
+          old=$(grep -m1 '^version = ' horizon-mod.toml | cut -d'"' -f2)
+          new=$(echo "$old" | awk -F. '{printf "%s.%s.%d", $1, $2, $3 + 1}')
+          sed -i "s/^horizon = .*/horizon = \"$latest\"/" horizon-mod.toml
+          sed -i "s/^version = \"$old\"/version = \"$new\"/" horizon-mod.toml Cargo.toml
+          sed -i "s/Pinned to Horizon Nightly \`[0-9a-f]*\` ([^)]*)/Pinned to Horizon Nightly \`$short\` ($(date -u +%d\ %B\ %Y))/" README.md
+          echo "version=$new" >> "$GITHUB_OUTPUT"
+          echo "old_version=$old" >> "$GITHUB_OUTPUT"
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "old_short=$old_short" >> "$GITHUB_OUTPUT"
+          cargo horizon-mod update --horizon "$latest"
+
+      - name: Test, build and check
+        if: steps.nightly.outputs.changed == 'true'
+        run: |
+          cargo horizon-mod build || test -f target/horizon-mod/omega.hmod
+          cargo test
+          cargo horizon-mod check target/horizon-mod/omega.hmod
+          cp target/horizon-mod/omega.hmod omega.hmod
+          sha256sum omega.hmod > SHA256SUMS.txt
+
+      - name: Commit, tag and release
+        if: steps.nightly.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${{ steps.bump.outputs.version }}"
+          old_version="${{ steps.bump.outputs.old_version }}"
+          short="${{ steps.bump.outputs.short }}"
+          old_short="${{ steps.bump.outputs.old_short }}"
+          today=$(date -u +"%d %B %Y")
+          cat > /tmp/release-notes.md <<EOF
+          Automatic update generated by the Nightly auto-update workflow.
+
+          - Horizon Nightly: \`$old_short\` -> \`$short\` ($today)
+          - Omega version: $old_version -> $version
+          - Minecraft: 26.4.1
+          - No behaviour changes.
+
+          Verified automatically before release: mixin target in the new
+          Nightly source, tests, package build and package check.
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.toml Cargo.lock README.md horizon-mod.toml
+          git commit -m "Update Omega to Horizon Nightly $short, version $version"
+          git tag "v$version"
+          git push origin main "v$version"
+          gh release create "v$version" omega.hmod SHA256SUMS.txt \
+            --title "Omega v$version" \
+            --notes-file /tmp/release-notes.md

@@ -1,6 +1,6 @@
 id = "omega"
 name = "Omega"
-version = "1.1.0-native.1"
+version = "1.1.0"
 description = "Native Omega: G toggles an adjustable gamma boost (100-1500%), N toggles NoFog."
 authors = ["Nirokx", "qwinterx", "Nicola Rizzo"]
 license = "MIT"

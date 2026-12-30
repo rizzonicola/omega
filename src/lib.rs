@@ -1,28 +1,24 @@
-//! Omega: toggles full brightness and the world's fog, with a key
-//! each, `/fullbright` and `/nofog`, or the mod's page in Options > Mods.
-mod brightness;
+//! Omega (native): G toggles a 1500% gamma boost, N toggles the world's
+//! fog; `/gamma` and `/nofog`, or the mod's page in Options > Mods. The
+//! gamma write itself lives in a mixin helper (src/mixins/tick_gamma.rs).
+pub mod gamma;
 mod settings;
 
-use brightness::{Brightness, Switch};
 use mod_api::client::fog::FogType;
 use mod_api::{
     self, ClientHost, ClientTickPreEvent, Command, CommandEvent, Flow, Hooks, KeyConflictContext,
     KeyRegistration, RegisterClientCommandsEvent, Registrar, RegistrationContext, RenderFogEvent,
     SettingSpec,
 };
-use settings::{FLUIDS, FULLBRIGHT, NOFOG, Settings};
+use settings::{DEFAULT_LEVEL, FLUIDS, GAMMA, GAMMA_LEVEL, NOFOG, Settings};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 const ID: &str = "omega";
 
 /// A toggle key: its id, label and default, and the command it stands for.
 const KEYS: [(&str, &str, &str, &str); 2] = [
-    (
-        "fullbright",
-        "omega.key.fullbright",
-        "key.keyboard.g",
-        "fullbright",
-    ),
+    ("gamma", "omega.key.gamma", "key.keyboard.g", "gamma"),
     (
         "nofog",
         "omega.key.nofog",
@@ -31,22 +27,44 @@ const KEYS: [(&str, &str, &str, &str); 2] = [
     ),
 ];
 
-const COMMANDS: [&str; 10] = [
+/// Usages offered for completion/colouring; the `command` hook itself sees
+/// every typed line, so parsing does not depend on this list.
+const COMMANDS: [&str; 25] = [
+    "omega",
+    "omega on",
+    "omega off",
+    "omega max",
+    "omega <percent:word>",
+    "gamma",
+    "gamma on",
+    "gamma off",
+    "gamma max",
+    "gamma <percent:word>",
     "fullbright",
     "fullbright on",
     "fullbright off",
+    "fullbright max",
+    "fullbright <percent:word>",
     "fb",
     "fb on",
     "fb off",
+    "fb max",
+    "fb <percent:word>",
     "nofog",
     "nofog on",
     "nofog off",
     "nofog fluids",
+    "omega toggle",
 ];
+
+/// NoFog settings mirrored each client tick, so the per-frame `render_fog`
+/// hook needs no host setting reads. At most one tick stale after a change
+/// made in the Options screen; key/command changes mirror the same tick.
+static NOFOG_ON: AtomicBool = AtomicBool::new(false);
+static FLUIDS_ON: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct State {
-    brightness: Brightness,
     /// Whether each of `KEYS` was down last tick: holding one toggles once.
     down: [bool; 2],
 }
@@ -54,22 +72,13 @@ struct State {
 #[derive(Default)]
 struct Mod(Mutex<State>);
 
-/// Horizon's own Fullbright, which it holds off on another's server.
-struct HorizonFullbright<'a>(&'a mut dyn ClientHost);
-
-impl Switch for HorizonFullbright<'_> {
-    fn shown(&self) -> bool {
-        self.0.fullbright()
-    }
-    fn set(&mut self, on: bool) -> bool {
-        self.0.set_fullbright(on)
-    }
-}
-
 fn read(host: &dyn ClientHost) -> Settings {
     let flag = |key| host.setting_bool(key).unwrap_or_default();
     Settings {
-        fullbright: flag(FULLBRIGHT),
+        gamma: flag(GAMMA),
+        level: host
+            .setting_f64(GAMMA_LEVEL)
+            .map_or(DEFAULT_LEVEL, |v| gamma::clamp_percent(v.round() as u32)),
         nofog: flag(NOFOG),
         fluids: flag(FLUIDS),
     }
@@ -85,6 +94,9 @@ fn run(host: &dyn ClientHost, command: &str) -> bool {
         if old != new {
             keep(host, key, new);
         }
+    }
+    if before.level != after.level {
+        host.set_setting(ID, GAMMA_LEVEL, &after.level.to_string());
     }
     true
 }
@@ -102,6 +114,18 @@ impl Hooks for Mod {
             r.register_setting(SettingSpec::toggle(key, label, default).tooltip(tooltip))
                 .expect("the setting is valid");
         }
+        r.register_setting(
+            SettingSpec::range(
+                GAMMA_LEVEL,
+                "omega.setting.gamma_level",
+                100.0,
+                1500.0,
+                10.0,
+                f64::from(DEFAULT_LEVEL),
+            )
+            .tooltip("omega.setting.gamma_level.tooltip"),
+        )
+        .expect("the setting is valid");
         for (id, label, key, _) in KEYS {
             r.register_key_mapping(
                 KeyRegistration::new(id, key)
@@ -134,7 +158,10 @@ impl Hooks for Mod {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let state = &mut *state;
         if !host.on(ID) {
-            state.brightness.release(&mut HorizonFullbright(host));
+            gamma::set_wanted(None);
+            NOFOG_ON.store(false, Ordering::Relaxed);
+            FLUIDS_ON.store(false, Ordering::Relaxed);
+            state.down = [false; 2];
             return;
         }
         for ((id, _, _, command), down) in KEYS.into_iter().zip(&mut state.down) {
@@ -146,21 +173,28 @@ impl Hooks for Mod {
             if clicked && !*down {
                 run(host, command);
             }
-            *down = host.is_down(ID, id);
+            // A key that was up and did not click is still up; only a click
+            // or a held key needs the host call to track the release.
+            *down = (clicked || *down) && host.is_down(ID, id);
         }
-        let wanted = host.setting_bool(FULLBRIGHT).unwrap_or_default();
-        let moved = state
-            .brightness
-            .sync(wanted, &mut HorizonFullbright(host));
-        if let Some(on) = moved {
-            keep(host, FULLBRIGHT, on);
-        }
+        // Mirror the settings for the render path (mixin helper, render_fog).
+        let settings = read(host);
+        gamma::set_wanted(settings.gamma.then_some(settings.level));
+        NOFOG_ON.store(settings.nofog, Ordering::Relaxed);
+        FLUIDS_ON.store(settings.fluids, Ordering::Relaxed);
     }
 
     /// The final fog, pushed past the view while NoFog is on. Its colour and the
     /// sky and cloud fade stay as they are.
-    fn render_fog(&self, host: &dyn ClientHost, event: &mut RenderFogEvent<'_>) {
-        if !host.on(ID) || !read(host).clears(event.fog_type == FogType::Atmospheric) {
+    fn render_fog(&self, _host: &dyn ClientHost, event: &mut RenderFogEvent<'_>) {
+        // Mirrored settings only: no host calls on the render path. The tick
+        // mirror already folds in whether the mod is on.
+        let mirrored = Settings {
+            nofog: NOFOG_ON.load(Ordering::Relaxed),
+            fluids: FLUIDS_ON.load(Ordering::Relaxed),
+            ..Settings::default()
+        };
+        if !mirrored.clears(event.fog_type == FogType::Atmospheric) {
             return;
         }
         let [start, end] = settings::cleared_range();

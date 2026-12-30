@@ -1,11 +1,13 @@
 {
-  "omega.setting.fullbright": "Fullbright",
-  "omega.setting.fullbright.tooltip": "Draws the world at full light. The same switch as Horizon's own Fullbright in Video Settings; Horizon keeps it off on other people's servers.",
+  "omega.setting.gamma": "Gamma",
+  "omega.setting.gamma.tooltip": "Boosts the renderer's gamma so dark areas stay readable, in singleplayer and on servers. Your configured brightness is restored when it is off. Some servers may not allow this.",
   "omega.setting.nofog": "NoFog",
   "omega.setting.nofog.tooltip": "Clears the fog in the air. Some servers may not allow this.",
   "omega.setting.fluids": "NoFog in Water & Lava",
   "omega.setting.fluids.tooltip": "While NoFog is on, also clears the fog in water, lava and powder snow.",
   "omega.key.category": "Omega",
-  "omega.key.fullbright": "Toggle Fullbright",
-  "omega.key.nofog": "Toggle NoFog"
+  "omega.key.gamma": "Toggle Gamma",
+  "omega.key.nofog": "Toggle NoFog",
+  "omega.setting.gamma_level": "Gamma Level %",
+  "omega.setting.gamma_level.tooltip": "The gamma boost level, 100% to 1500%. /omega <percent> sets it too; /omega max is 1500%."
 }

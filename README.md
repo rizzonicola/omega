@@ -1,68 +1,41 @@
-# Omega
+# Omega (native variant, local test build)
 
-> **Omega** is a WebAssembly fork of [Fullbright & NoFog](https://github.com/Nirokx/horizon-fullbright-nofog) by **Nirokx**, used under the MIT licence with the original copyright and licence retained (see [LICENSE](LICENSE)). Unlike the native original, Omega runs sandboxed in the game with time and memory limits: no native-code permission and no launcher Build step. The mod logic is unchanged from upstream 2.0.0; the fork renames the mod to Omega and ships it as WebAssembly.
+> **Omega** is a fork of [Fullbright & NoFog](https://github.com/Nirokx/horizon-fullbright-nofog) by **Nirokx** (MIT). This **native** variant replaces the Fullbright effect with a gamma boost whose mechanism is adapted from [Gamma](https://github.com/qwinterxxx/horizon-gamma) by **qwinterx** (MIT). All original copyrights and the licence are retained (see [LICENSE](LICENSE)).
+>
+> This build is **local and unpublished**. It is a native mod: the launcher compiles it into the game after a native-code warning, and it runs **unsandboxed** with your account's permissions. Do not enable it together with the WebAssembly Omega: both use the mod id `omega`.
 
-Toggle full brightness and the world's fog in [Horizon](https://github.com/horizon-rust/horizon) 26.3.
+## What it does
 
 | Toggle | Default key | Command |
 | --- | --- | --- |
-| Fullbright | G | `/fullbright [on\|off]` (or `/fb`) |
+| Gamma boost | G | `/omega [on\|off\|<percent>\|max]` |
 | NoFog | N | `/nofog [on\|off]` |
-| NoFog also in water, lava and powder snow | – | `/nofog fluids` |
+| NoFog in fluids | — | `/nofog fluids` |
 
-The keys can be changed in Controls. The same three toggles are on the mod's page in Options > Mods. Everything is
-off until you turn it on, and your choices are kept. Toggling shows no message.
+- **G** toggles the gamma boost at the last chosen level (default **1500%**).
+- **`/omega 300`** sets the level to 300% and turns the boost on. Levels are clamped to **100–1500%** (`/omega 50` becomes 100%, `/omega 9999` becomes 1500%). Renderer gamma is percent ÷ 100, so 300% is 3.0 and 1500% is 15.0.
+- **`/omega max`** sets 1500% and turns the boost on. `/omega` alone toggles; `/omega on` and `/omega off` set it explicitly. `/gamma`, `/fullbright` and `/fb` accept the same arguments as aliases.
+- The level is a range setting (**Options > Mods > Omega > Gamma Level %**), so it persists between sessions and can also be changed with the slider.
+- Only `renderer.gamma` is written, never `settings.gamma`: your configured brightness in `options.txt` is untouched and is restored exactly when the boost turns off.
+- The boost applies in singleplayer **and on servers**, where Horizon holds its own Fullbright off. That is the point of this variant, and it is also why it carries a **server-rules / anticheat risk**: brightness beyond the game's limits may count as an unfair advantage. Use it only where the server allows it.
+- NoFog clears atmospheric fog; `/nofog fluids` also clears water, lava and powder-snow fog. Same server-rules caveat.
 
-**Fullbright** is the same switch as Horizon's own Fullbright in Video Settings: turning either on or off moves the
-other. Your brightness slider is never changed. If you remove the mod while Fullbright is on, turn it off in Video
-Settings.
+There is no Fullbright effect in this variant: Horizon's own Fullbright switch is left alone.
 
-**NoFog** clears the distance fog, including the fog of Blindness and Darkness. The fog's colour and the way
-the sky and clouds fade stay as they are.
+## Compatibility
 
-## Multiplayer
+Pinned to Horizon Nightly `fbf1ec3` (29 December 2026), Minecraft 26.4.1. The gamma mixin makes it **exact-build-only**: rebuild for each Nightly.
 
-Some servers may not allow brightness or fog changes, and they may trigger an anticheat. Check a server's rules first.
+## Install (local)
 
-- **Fullbright does nothing on other people's servers.** Horizon holds its Fullbright off there, and this mod respects
-  that. You can still flip the toggle; it takes effect once you are back in single player or in a world you host.
-- **NoFog does work on servers** when you have turned it on, so you may see further through fog than other players do.
-  Turn it off (N or `/nofog off`) where it isn't allowed.
-
-The mod changes only what you see. It sends nothing to the server, and its commands are not sent either.
-
-## Install
-
-Install it from the launcher's **Mods** page, or download `omega.hmod` from
-[Releases](https://github.com/rizzonicola/omega/releases) and add it there from the file, or copy it into the
-instance game folder's `horizon-mods/`. It is a WebAssembly mod: it runs sandboxed in the game, with time and
-memory limits, and needs no native-code permission or Build step.
-
-Omega has its own mod id (`omega`), so its settings and keys are separate from the original Fullbright & NoFog; do not enable both at once.
-
-## What it reads and writes
-
-- Its three settings, in `horizon-mods/.horizon-mod-data/omega/` (`fullbright`, `nofog`, `fluids`).
-- Horizon's Fullbright switch, which the game saves with its own settings.
-
-It uses no network and no other files.
-
-## Build
+Native mods are compiled by the launcher, not dropped in like WebAssembly ones:
 
 ```sh
-cargo horizon-mod build --wasm
-cargo test
+horizon-launcher native-build path/to/omega-native/project --instance INSTANCE --trust-native-code
 ```
 
-The package is written to `target/horizon-mod/omega.hmod`. The mod uses only Horizon's mod API, with no mixins.
+or install the packaged `omega.hmod` into the instance from the launcher's Mods page and choose **Build**. First disable/remove the WebAssembly Omega from the instance so the two `omega` mods never run together.
 
-## Tested
+## Licence
 
-Built against the `c666da0` SDK pinned in `Cargo.toml`, on Linux x64: the package builds, passes
-`cargo horizon-mod check` as sandboxed WebAssembly, fits the Horizon Nightlies of 20-29 December 2026
-(`cargo horizon-mod fits`), and the unit tests pass. They cover the commands, which fogs are cleared, and keeping Fullbright
-in step with Horizon's switch, including while a server holds it off.
-
-## License
-
-MIT, see [LICENSE](LICENSE). Original mod by Nirokx; Omega fork by Nicola Rizzo.
+MIT. Copyright Nirokx (Fullbright & NoFog), qwinterx (Gamma), Nicola Rizzo (Omega fork).

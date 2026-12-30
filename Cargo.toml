@@ -1,15 +1,12 @@
 [package]
 name = "mod-omega"
-version = "1.0.0"
+version = "1.1.0-native.1"
 edition = "2024"
 license = "MIT"
-description = "Omega: toggles full brightness and fog in Horizon (WebAssembly fork of Fullbright & NoFog by Nirokx)"
+description = "Omega native: gamma boost and NoFog for Horizon (fork of Fullbright & NoFog by Nirokx, gamma mechanism adapted from Gamma by qwinterx)"
 publish = false
 
 [dependencies]
-# The pinned SDK's API crate, fetched into .horizon/sdk/ by any `cargo horizon-mod` command.
+# The pinned SDK's API crate, fetched into .horizon/sdk/ by any `cargo horizon-mod` command (the
+# launcher builds against its own copy of the same build).
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
-
-# The SDK build this mod is made for: `cargo horizon-mod update` moves it.
-[package.metadata.horizon]
-sdk = "c666da0ce8ba97d5542e9d321d40f9df10455e29"

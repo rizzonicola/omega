@@ -9,5 +9,5 @@
   "omega.key.gamma": "Toggle Gamma",
   "omega.key.nofog": "Toggle NoFog",
   "omega.setting.gamma_level": "Gamma Level %",
-  "omega.setting.gamma_level.tooltip": "The gamma boost level, 100% to 1500%. /omega <percent> sets it too; /omega max is 1500%."
+  "omega.setting.gamma_level.tooltip": "The gamma boost level, 100% to 1500%. /omega <percent> sets it too; /omega max is 1500%, where light is uniform and torches and lanterns are ignored."
 }

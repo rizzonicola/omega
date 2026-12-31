@@ -1,6 +1,7 @@
-//! Omega (native): G toggles a 1500% gamma boost, N toggles the world's
-//! fog; `/gamma` and `/nofog`, or the mod's page in Options > Mods. The
-//! gamma write itself lives in a mixin helper (src/mixins/tick_gamma.rs).
+//! Omega (native): G toggles an adjustable gamma boost (100-1500%,
+//! uniform light at maximum), N toggles the world's fog; `/omega` and
+//! `/nofog`, or the mod's page in Options > Mods. The gamma write itself
+//! lives in a mixin helper (src/mixins/tick_gamma.rs).
 pub mod gamma;
 mod settings;
 

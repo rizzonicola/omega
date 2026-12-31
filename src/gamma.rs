@@ -2,9 +2,12 @@
 //! is held at the chosen level (100–1500%); while it is off, the player's own brightness is restored.
 //!
 //! Adapted from Gamma by qwinterx (MIT, https://github.com/qwinterxxx/horizon-gamma):
-//! only `renderer.gamma` is ever written, never `settings.gamma`, so the
+//! only `renderer.gamma` is ever written below maximum, never `settings.gamma`, so the
 //! configured brightness in `options.txt` survives options saves and removing
-//! the mod leaves nothing stale behind. Unlike Gamma, Omega applies the boost
+//! the mod leaves nothing stale behind. At maximum the mixin also forces the
+//! renderer's uniform full-light lightmap, ignoring torches and lanterns;
+//! Horizon rewrites that flag every frame before the mixin runs, so turning
+//! Omega off (or below maximum) restores Horizon's own value automatically. Unlike Gamma, Omega applies the boost
 //! also on external servers, where Horizon holds its own Fullbright off; that
 //! is the point of this native variant, and the server-rules risk is the
 //! player's to judge.
@@ -61,6 +64,25 @@ pub fn gamma_target(
     } else {
         None
     }
+}
+
+/// Whether the boost is at maximum, where the lightmap goes uniform.
+///
+/// At 1500% the gamma extrapolation alone leaves a visible artefact: warm
+/// torch/lantern tint has almost no blue, so extrapolating it crushes the
+/// blue channel to zero near light sources and that ring looks semi-dark
+/// orange against the neutral maximum elsewhere. Forcing the renderer's
+/// uniform full-light lightmap at maximum ignores every light source, so
+/// all blocks sit at the same brightness. Below maximum the graduated
+/// gamma look is kept, contrast near torches included.
+pub fn uniform_for_percent(wanted_percent: Option<u32>) -> bool {
+    wanted_percent.filter(|&p| p != 0).map(clamp_percent) == Some(1500)
+}
+
+/// `uniform_for_percent` for the mixin helper, reading the mirrored setting.
+pub fn uniform_wanted() -> bool {
+    let percent = WANTED.load(Ordering::Relaxed);
+    uniform_for_percent((percent != 0).then_some(percent))
 }
 
 /// `gamma_target` for the mixin helper, reading the mirrored setting.
@@ -144,6 +166,49 @@ mod tests {
         assert_eq!(gamma_target(None, 0.5, f32::NAN, false), None);
         // Some(0) is off, never a clamped-up 100% boost.
         assert_eq!(gamma_target(Some(0), 0.5, 0.5, false), None);
+    }
+
+    #[test]
+    fn uniform_lightmap_only_at_maximum() {
+        // Maximum ignores every light source; below it the graduated
+        // gamma look (and its torch contrast) is kept.
+        assert!(uniform_for_percent(Some(1500)));
+        // Above-maximum requests clamp to maximum, so they are uniform too.
+        assert!(uniform_for_percent(Some(9999)));
+        assert!(!uniform_for_percent(Some(1490)));
+        // The exact boundary: 1499% is still graduated, 1501% clamps up.
+        assert!(!uniform_for_percent(Some(1499)));
+        assert!(uniform_for_percent(Some(1501)));
+        assert!(!uniform_for_percent(Some(300)));
+        assert!(!uniform_for_percent(Some(100)));
+        // Off is never uniform, whatever the stored level was.
+        assert!(!uniform_for_percent(None));
+        assert!(!uniform_for_percent(Some(0)));
+    }
+
+    #[test]
+    fn uniform_transitions_max_below_max_off() {
+        // The only test touching the mirrored WANTED/APPLIED atomics, so
+        // parallel tests cannot race it. Sequence the mixin helper sees:
+        // maximum (uniform + gamma 15), below maximum (graduated again,
+        // Horizon's hold_fullbright has already rewritten the flag), off
+        // (configured brightness restored), then idle (nothing touched).
+        set_wanted(Some(1500));
+        assert!(uniform_wanted());
+        assert_eq!(tick_target(0.5, 0.5), Some(GAMMA_HIGH));
+        set_wanted(Some(300));
+        assert!(!uniform_wanted());
+        assert_eq!(tick_target(0.5, GAMMA_HIGH), Some(3.0));
+        set_wanted(None);
+        assert!(!uniform_wanted());
+        assert_eq!(tick_target(0.5, 3.0), Some(0.5));
+        assert_eq!(tick_target(0.5, 0.5), None);
+        // Back to maximum from off, then leave the globals clean.
+        set_wanted(Some(1500));
+        assert!(uniform_wanted());
+        assert_eq!(tick_target(0.5, 0.5), Some(GAMMA_HIGH));
+        set_wanted(None);
+        assert_eq!(tick_target(0.5, GAMMA_HIGH), Some(0.5));
     }
 
     #[test]

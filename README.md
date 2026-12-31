@@ -24,7 +24,7 @@ There is no Fullbright effect in this variant: Horizon's own Fullbright switch i
 
 ## Compatibility
 
-Pinned to Horizon Nightly `66610a2` (30 December 2026), Minecraft 26.4.1. The gamma mixin makes it **exact-build-only**: rebuild for each Nightly.
+Pinned to Horizon Nightly `b7fad5b` (31 December 2026), Minecraft 26.4.1. The gamma mixin makes it **exact-build-only**: rebuild for each Nightly.
 
 ## Install (local)
 

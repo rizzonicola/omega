@@ -22,6 +22,19 @@
 
 Horizon's own Fullbright switch is left alone below maximum; at maximum Omega forces the same uniform lightmap directly in the renderer, which is also why it works on servers where Horizon holds its switch off.
 
+## Shader packs
+
+A shader pack that lights the world itself does not see the renderer's gamma, so the boost would brighten only what Horizon draws with vanilla's light (with Daybreak, for example, entities brightened and terrain did not). Omega therefore publishes its state to shader packs every frame in `frame.mods[0]`, the native-mod shader-params channel:
+
+| Slot | Meaning |
+| --- | --- |
+| `frame.mods[0].x` | Gamma level as a factor, 1.0–15.0; 0 while the boost is off |
+| `frame.mods[0].y` | 1 at maximum (uniform light), else 0 |
+| `frame.mods[0].z` | NoFog bitmask: 1 while NoFog is on, plus 2 while its fluids option is on |
+| `frame.mods[0].w` | `7913.0`, a magic number saying the slot is Omega's |
+
+Omega claims the slot only while the boost or NoFog is active, and only when it is empty or already Omega's: the eight `frame.mods` slots have no allocation between native mods, so another mod's values are never overwritten, and the magic number stops a pack reading another mod's values as Omega's. A pack that reads the slot can lift its own lighting with the boost, go uniform at maximum and drop its fog while NoFog is on (fluid fog too, when the fluids bit is set). Packs that never read `frame.mods` are unaffected. Wisdom Shaders V3 Lite 1.4.0 (Horizon port) reads it behind its **Omega mod compatibility** option, on by default.
+
 ## Compatibility
 
 Pinned to Horizon Nightly `b7fad5b` (31 December 2026), Minecraft 26.4.1. The gamma mixin makes it **exact-build-only**: rebuild for each Nightly.

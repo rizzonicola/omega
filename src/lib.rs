@@ -1,7 +1,9 @@
 //! Omega (native): G toggles an adjustable gamma boost (100-1500%,
 //! uniform light at maximum), N toggles the world's fog; `/omega` and
 //! `/nofog`, or the mod's page in Options > Mods. The gamma write itself
-//! lives in a mixin helper (src/mixins/tick_gamma.rs).
+//! lives in a mixin helper (src/mixins/tick_gamma.rs). The boost and NoFog
+//! state are also published to shader packs (`shader_params`, `frame.mods[0]`)
+//! so a pack that lights the world itself can follow them.
 pub mod gamma;
 mod settings;
 
@@ -9,7 +11,7 @@ use mod_api::client::fog::FogType;
 use mod_api::{
     self, ClientHost, ClientTickPreEvent, Command, CommandEvent, Flow, Hooks, KeyConflictContext,
     KeyRegistration, RegisterClientCommandsEvent, Registrar, RegistrationContext, RenderFogEvent,
-    SettingSpec,
+    SettingSpec, ShaderParamsEvent,
 };
 use settings::{DEFAULT_LEVEL, FLUIDS, GAMMA, GAMMA_LEVEL, NOFOG, Settings};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -183,6 +185,25 @@ impl Hooks for Mod {
         gamma::set_wanted(settings.gamma.then_some(settings.level));
         NOFOG_ON.store(settings.nofog, Ordering::Relaxed);
         FLUIDS_ON.store(settings.fluids, Ordering::Relaxed);
+    }
+
+    /// The boost and NoFog state for shader packs, in `frame.mods[0]` (see
+    /// `gamma::shader_params`). Mirrored settings only, like `render_fog`:
+    /// the tick mirror already folds in whether the mod is on, and Horizon
+    /// zeroes the array every frame, so a disabled or idle mod claims
+    /// nothing. An occupied slot is another mod's and is left alone.
+    fn shader_params(&self, host: &dyn ClientHost, event: &mut ShaderParamsEvent<'_>) {
+        if !host.on(ID) {
+            return;
+        }
+        let next = gamma::shader_params(
+            NOFOG_ON.load(Ordering::Relaxed),
+            FLUIDS_ON.load(Ordering::Relaxed),
+        );
+        if let Some(next) = next.and_then(|next| gamma::claim_shader_params(event.params[0], next))
+        {
+            event.params[0] = next;
+        }
     }
 
     /// The final fog, pushed past the view while NoFog is on. Its colour and the

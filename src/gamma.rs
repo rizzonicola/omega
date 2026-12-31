@@ -79,6 +79,52 @@ pub fn uniform_for_percent(wanted_percent: Option<u32>) -> bool {
     wanted_percent.filter(|&p| p != 0).map(clamp_percent) == Some(1500)
 }
 
+/// The wanted level in percent, or `None` while the boost is off, reading the
+/// mirrored setting.
+pub fn wanted_percent() -> Option<u32> {
+    let percent = WANTED.load(Ordering::Relaxed);
+    (percent != 0).then_some(percent)
+}
+
+/// What Omega hands shader packs each frame, in `frame.mods[0]` (the native
+/// `shader_params` channel). A pack that lights terrain itself never sees the
+/// renderer's gamma this boost writes (`frame.brightness` is the Brightness
+/// option), so without this the boost would brighten only what Horizon draws
+/// with vanilla's light. The slot is: x the gamma level as a factor (1.0 to
+/// 15.0, 0 while off), y 1 at maximum (uniform light), z a NoFog bitmask
+/// (1 NoFog on, 2 its fluids option on), w a magic number saying the slot is
+/// Omega's, not another mod's. A pack reads it only while its own
+/// compatibility option is on; packs that never read `frame.mods` are
+/// unaffected.
+///
+/// `None` while neither the boost nor NoFog is on: Horizon zeroes the array
+/// every frame, so an idle Omega claims nothing and leaves the slot to any
+/// other native mod. The fluids flag alone claims nothing either; it only
+/// widens NoFog.
+pub const SHADER_PARAMS_MAGIC: f32 = 7913.0;
+
+pub fn shader_params(nofog: bool, fluids: bool) -> Option<[f32; 4]> {
+    let wanted = wanted_percent();
+    if wanted.is_none() && !nofog {
+        return None;
+    }
+    Some([
+        wanted.map_or(0.0, |percent| clamp_percent(percent) as f32 / 100.0),
+        f32::from(uniform_for_percent(wanted)),
+        f32::from(nofog) + 2.0 * f32::from(fluids),
+        SHADER_PARAMS_MAGIC,
+    ])
+}
+
+/// Whether Omega may write `next` into the shared slot: only when it is
+/// still empty (Horizon zeroes it each frame) or already Omega's. The eight
+/// `frame.mods` slots have no allocation between native mods, so a mod that
+/// wrote first keeps its values; if another mod writes after Omega, the
+/// magic number stops a pack from reading its values as Omega's.
+pub fn claim_shader_params(current: [f32; 4], next: [f32; 4]) -> Option<[f32; 4]> {
+    (current == [0.0; 4] || current[3] == SHADER_PARAMS_MAGIC).then_some(next)
+}
+
 /// `uniform_for_percent` for the mixin helper, reading the mirrored setting.
 pub fn uniform_wanted() -> bool {
     let percent = WANTED.load(Ordering::Relaxed);
@@ -209,6 +255,34 @@ mod tests {
         assert_eq!(tick_target(0.5, 0.5), Some(GAMMA_HIGH));
         set_wanted(None);
         assert_eq!(tick_target(0.5, GAMMA_HIGH), Some(0.5));
+        // The shader-pack slot follows the same mirrored setting: idle
+        // claims nothing, maximum is 15 with the uniform flag, and NoFog
+        // rides along as a bitmask with its fluids option.
+        assert_eq!(shader_params(false, true), None);
+        assert_eq!(
+            shader_params(true, true),
+            Some([0.0, 0.0, 3.0, SHADER_PARAMS_MAGIC])
+        );
+        set_wanted(Some(300));
+        assert_eq!(
+            shader_params(true, false),
+            Some([3.0, 0.0, 1.0, SHADER_PARAMS_MAGIC])
+        );
+        set_wanted(Some(1500));
+        assert_eq!(
+            shader_params(false, false),
+            Some([15.0, 1.0, 0.0, SHADER_PARAMS_MAGIC])
+        );
+        set_wanted(None);
+        // The shared slot is claimed only while empty or already Omega's;
+        // another native mod's values are never overwritten.
+        let next = [3.0, 0.0, 1.0, SHADER_PARAMS_MAGIC];
+        assert_eq!(claim_shader_params([0.0; 4], next), Some(next));
+        assert_eq!(
+            claim_shader_params([1.0, 0.0, 0.0, SHADER_PARAMS_MAGIC], next),
+            Some(next)
+        );
+        assert_eq!(claim_shader_params([1.0, 2.0, 3.0, 4.0], next), None);
     }
 
     #[test]

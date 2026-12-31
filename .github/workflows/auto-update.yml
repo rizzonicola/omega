@@ -54,6 +54,13 @@ jobs:
           grep -rn "fn tick_frame_visuals" /tmp/horizon/crates/horizon-client/src/
           grep -rn "self.hold_fullbright()" /tmp/horizon/crates/horizon-client/src/
           grep -rn "\.gamma = " /tmp/horizon/crates/horizon-client/src/game/interface/options.rs
+          # At maximum the mixin also forces renderer.fullbright, relying
+          # on hold_fullbright rewriting it every frame. If a Nightly
+          # renames that field or stops rewriting it, fail here instead
+          # of publishing a package the launcher cannot build.
+          grep -rn "\.fullbright = " /tmp/horizon/crates/horizon-client/src/game/interface/options.rs
+          grep -n "pub fullbright: bool" /tmp/horizon/crates/horizon-client-render/src/gfx.rs
+          grep -n "pub gamma: f32" /tmp/horizon/crates/horizon-client-render/src/gfx.rs
 
       - name: Restore cargo-horizon-mod from cache
         if: steps.nightly.outputs.changed == 'true'

@@ -1,6 +1,6 @@
 id = "omega"
 name = "Omega"
-version = "1.1.4"
+version = "1.1.5"
 description = "Native Omega: G toggles an adjustable gamma boost (100-1500%, uniform light at maximum), N toggles NoFog. Shader packs can follow the boost through frame.mods[0]."
 authors = ["Nirokx", "qwinterx", "Nicola Rizzo"]
 license = "MIT"
@@ -13,7 +13,7 @@ credits = "Omega is a fork of Fullbright & NoFog by Nirokx (MIT); the gamma mech
 
 [native]
 game = "26.4.1"
-horizon = "b7fad5b4222906033b3a3621924169e9256b1eee"
+horizon = "0632bb989214233e82dcd837950a521c15d97d02"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.bridge]]

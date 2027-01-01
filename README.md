@@ -37,7 +37,7 @@ Omega claims the slot only while the boost or NoFog is active, and only when it 
 
 ## Compatibility
 
-Pinned to Horizon Nightly `b7fad5b` (31 December 2026), Minecraft 26.4.1. The gamma mixin makes it **exact-build-only**: rebuild for each Nightly.
+Pinned to Horizon Nightly `0632bb9` (01 January 2027), Minecraft 26.4.1. The gamma mixin makes it **exact-build-only**: rebuild for each Nightly.
 
 ## Install
 
